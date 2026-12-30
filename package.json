@@ -1,0 +1,17 @@
+{
+  "name": "magpie-agent-zimx",
+  "version": "0.1.0",
+  "description": "Magpie agent plugin for zimx: gateway, skills, and instructions mapping",
+  "type": "module",
+  "license": "MIT",
+  "repository": "https://github.com/hjgyuhuk/magpie-agent-zimx.git",
+  "keywords": ["magpie", "magpie-plugin", "zimx"],
+  "magpie": {
+    "name": "zimx",
+    "summary": {
+      "zh": "让 zimx 走 magpie 网关，并把 magpie 资源库的技能与 AGENTS.md 映射到 zimx 的配置目录。",
+      "en": "Route zimx through the magpie gateway and map its skills and AGENTS.md into zimx's config directory."
+    },
+    "agent": "./agent.js"
+  }
+}
