@@ -16,9 +16,8 @@ export const agent = {
   notice: "zimx reads config.json when it starts: restart zimx to use the new model.",
   library: {
     instructions: "~/.config/zimx/AGENTS.md",
-    // mcp/mcpFormat stay undeclared: Magpie's "claude" writer adds "type"
-    // ("stdio" and "http") to every entry, and zimx 0.1.0 rejects unknown fields,
-    // failing the whole mcp.json. Re-add both once zimx accepts "type".
+    mcp: "~/.config/zimx/mcp.json",
+    mcpFormat: "claude",
     skills: "~/.config/zimx/skills",
   },
 }

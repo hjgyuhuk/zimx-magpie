@@ -19,6 +19,8 @@
 
 ## 唯一偏差：`type` 字段（2026-12-30 沙箱联调后修正）
 
+> **2026-12-30 后续更新：已解决。** zimx 已支持并校验 `type`（接受 `stdio`、`http` 等枚举，并校验与 `command`/`url` 的对应关系），与 Magpie `claude` writer 的输出兼容。插件已恢复 `library.mcp` 与 `mcpFormat: "claude"`，沙箱验证通过，详见下方「当前状态」。
+
 **修正此前判断**：偏差不止出现在 HTTP 服务器或 MCP 路由上。2026-12-30 在隔离沙箱中实测，
 Magpie 的 `claude` writer 对 **stdio 服务器同样写入 `"type":"stdio"`**（并附带 `env:{"DO_NOT_TRACK":"1"}`），
 实际落盘样本：
@@ -72,10 +74,10 @@ zimx: invalid mcp config: …/mcp.json: server 'stdio-srv2' has unknown field 't
   - 网关本机模式下 `connect()` 收到的 `gateway.key` 实测为占位值 `"magpie-zimx"`（非 `sk-` 前缀），
     `extractOwnModels` 已按 `"magpie-zimx"` 与 `"sk-magpie-"` 前缀识别接入态。
   - `skills/` 目录不存在时 Magpie 会自动创建并建立软链接，无需用户预建。
-- MCP 映射：**插件侧已暂时移除 `library.mcp` 与 `mcpFormat` 声明**，保持纯方案 A，不引入 Bun sidecar。
-  移除后用户已有 `mcp.json` 保持逐字节不变（含 `library sync` 与 `mcp router on`）；
-  若用户在 Magpie 中把 MCP 显式分配给 zimx，Magpie 会拒绝并提示 `agent.library.mcp names none`，不会写坏文件。
-  待 zimx 修复 `type` 白名单后，把两行加回 `agent.js` 的 `library` 即可恢复。
+- MCP 映射：**已恢复**，继续保持纯方案 A，不引入 Bun sidecar。`agent.js` 已加回 `mcp: "~/.config/zimx/mcp.json"` 与 `mcpFormat: "claude"`。
+  - 修复后的 zimx 接受并校验 `type`：允许 `stdio`、`http`、`streamable-http`、`streamable_http`，并校验 `stdio` 配 `command`、`http` 配 `url`。Magpie `claude` writer 写入的 `type` 与字段组合全部落在 zimx 白名单内（含 stdio 附带的 `env.DO_NOT_TRACK`）。
+  - 沙箱已验证：stdio 与 HTTP 服务器合并进用户 `mcp.json`、用户原有服务器与自定义字段保留、zimx 二进制实机加载同步后的 `mcp.json` 无配置解析错误、取消分配只移除受管条目且 `mcp.json` 恢复为与初始文件逐字节一致。
+  - 兼容提醒：未包含 `type` 修复的旧 zimx 二进制仍会因 `unknown field 'type'` 拒载整份 `mcp.json`。
 
 ## 复现命令
 

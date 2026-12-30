@@ -1,7 +1,7 @@
 #!/bin/sh
 # End-to-end smoke test in a throwaway HOME, isolated from any running Magpie GUI.
-# Verifies plugin load, gateway connect, own() switch, skills/instructions mapping,
-# absence of mcp.json writes, and byte-identical restore on disconnect.
+# Verifies plugin load, gateway connect, own() switch, skills/instructions/MCP mapping,
+# zimx parsing of synced mcp.json, and byte-identical config restore on disconnect.
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -132,26 +132,42 @@ assert_contains "$content" "\"base_url\": \"http://127.0.0.1:$SANDBOX_PORT/v1\""
 assert_not_contains "$content" "sk-user-native"
 echo "sandbox: ok - gateway model is not offered as an own() native model"
 
-# mcp mapping is disabled until zimx accepts "type": Magpie refuses explicit
-# assignments to zimx, and library sync leaves the user's mcp.json byte-identical.
-if "$MAGPIE" library mcp add zimx-sb-mcp /usr/bin/true agents=zimx >"$sandbox/mcp-add.out" 2>&1; then
-  echo "sandbox: assigning an MCP server directly to zimx unexpectedly succeeded" >&2
-  cat "$sandbox/mcp-add.out" >&2
-  exit 1
-fi
-if ! cmp -s "$sandbox/mcp-original.json" "$MCP_FILE"; then
-  echo "sandbox: mcp.json changed after a refused mcp assignment" >&2
-  exit 1
-fi
-
-magpie_cmd library mcp add zimx-sb-other http://127.0.0.1:3999/mcp >/dev/null
-magpie_cmd library mcp agents zimx-sb-other claude >/dev/null
+# MCP mapping merges stdio + HTTP servers (including Magpie's "type" field) next to
+# the user's own server, and unassign removes only Magpie-managed entries.
+magpie_cmd library mcp add zimx-sb-mcp /usr/bin/true agents=zimx >/dev/null
+magpie_cmd library mcp add zimx-sb-http http://127.0.0.1:3999/mcp >/dev/null
+magpie_cmd library mcp agents zimx-sb-http zimx >/dev/null
 magpie_cmd library sync >/dev/null
-if ! cmp -s "$sandbox/mcp-original.json" "$MCP_FILE"; then
-  echo "sandbox: mcp.json changed during library sync" >&2
-  exit 1
+
+mcp_content=$(cat "$MCP_FILE")
+assert_contains "$mcp_content" '"zimx-sb-mcp"'
+assert_contains "$mcp_content" '"type": "stdio"'
+assert_contains "$mcp_content" '"zimx-sb-http"'
+assert_contains "$mcp_content" '"type": "http"'
+assert_contains "$mcp_content" '"user-own"'
+assert_contains "$mcp_content" '"my-cmd"'
+assert_contains "$mcp_content" '"timeout_ms": 5000'
+
+if command -v zimx >/dev/null 2>&1; then
+  zimx_out=$(ZIMX_CONFIG_PATH="$CFG" ZIMX_DATA_DIR="$sandbox/zimx-data" \
+    zimx run --permission readonly "mcp config parse probe" 2>&1 || true)
+  assert_not_contains "$zimx_out" "invalid mcp config"
+  assert_not_contains "$zimx_out" "configuration error"
+  assert_contains "$zimx_out" "provider error"
+  echo "sandbox: ok - zimx binary accepts synced mcp.json (stdio + http with type)"
 fi
-echo "sandbox: ok - user mcp.json stays byte-identical (refused assign and library sync)"
+echo "sandbox: ok - MCP stdio/http merge preserves user server and fields"
+
+magpie_cmd library mcp agents zimx-sb-mcp none >/dev/null
+magpie_cmd library mcp agents zimx-sb-http none >/dev/null
+magpie_cmd library sync >/dev/null
+mcp_content=$(cat "$MCP_FILE")
+assert_not_contains "$mcp_content" "zimx-sb-mcp"
+assert_not_contains "$mcp_content" "zimx-sb-http"
+assert_contains "$mcp_content" '"user-own"'
+assert_contains "$mcp_content" '"my-cmd"'
+assert_contains "$mcp_content" '"timeout_ms": 5000'
+echo "sandbox: ok - MCP unassign removes only managed servers"
 
 # Skill mapping creates the skills dir itself and removes only its own links.
 mkdir -p "$XDG_CONFIG_HOME/magpie/library/skills/zimx-sb-skill"

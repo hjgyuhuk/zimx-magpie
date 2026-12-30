@@ -1,7 +1,7 @@
 # TARGET_SPEC — zimx 实机规范
 
 核验对象：zimx 0.1.0（Zig 编写的最小 coding agent），二进制 `~/.local/bin/zimx`（2026-12-28 构建）。
-核验方式：二进制字符串 + 本机真实配置文件 + 2026-12-30 隔离沙箱 Magpie 端到端联调（网关接入、`own()` 切换、断开恢复、Skill/Instructions/MCP 落盘均经真实二进制复测）。
+核验方式：二进制字符串 + 本机真实配置文件 + 2026-12-30 隔离沙箱 Magpie 端到端联调（网关接入、`own()` 切换、断开恢复、Skill/Instructions/MCP 落盘与 zimx 实机解析均经真实二进制复测；同日实测确认当前 zimx 二进制已支持 `type` 字段）。
 
 ## 1. 进程与安装
 
@@ -90,17 +90,13 @@
 | `headers` | 字符串到字符串的对象 |
 | `timeout_ms` | 1–300000 的整数 |
 | `disabled` | 布尔 |
+| `type` | 字符串：`stdio` / `http` / `streamable-http` / `streamable_http`；`stdio` 需配 `command`，`http` 需配 `url` |
 
-**`type` 不在白名单内（stdio 与 http 均拒绝）。** 实测：
+**`type` 已支持并严格校验（2026-12-30 当前本机二进制实测）。** 非法值报 `server '…'.type must be 'stdio', 'http', 'streamable-http', or 'streamable_http'`，非字符串报 `must be a string`，与连接字段不匹配时报 `has type 'http' but does not specify 'url'` 或 `has type 'stdio' but does not specify 'command'`。对照组未知字段 `zz_probe` 仍报 `has unknown field 'zz_probe'`。
 
-```
-zimx: invalid mcp config: …/mcp.json: server 'probe' has unknown field 'type'
-```
+兼容边界：**修复前的旧构建**不接受 `type`，报 `server '…' has unknown field 'type'` 并让整份 `mcp.json` 加载失败（含用户原有服务器）。
 
-`{"type":"http","url":"…"}` 与 `{"type":"stdio","command":"true"}` 都会触发上述错误，让整份 `mcp.json` 加载失败，用户原有的服务器一并失效。
-去掉 `type` 后同一份配置正常（仅因 base_url 指向死端口而报 `NetworkError`）。
-
-由于 Magpie 的 `claude` writer 对 stdio 和 HTTP 条目都写 `type`，插件当前**不声明** `library.mcp`（详见 `DECISION.md`）。
+由于 Magpie 的 `claude` writer 对 stdio 和 HTTP 条目分别写 `type: "stdio"` 与 `type: "http"`，均符合上述校验，插件现已恢复声明 `library.mcp` 与 `mcpFormat: "claude"`（详见 `DECISION.md`）。
 
 ## 4. User-Agent
 
@@ -116,8 +112,8 @@ zimx: invalid mcp config: …/mcp.json: server 'probe' has unknown field 'type'
 | `connect().api_key` | `api_key` ← `gateway.key` |
 | `library.instructions` | `~/.config/zimx/AGENTS.md` |
 | `library.skills` | `~/.config/zimx/skills` |
-| `library.mcp` | 当前未声明（zimx 支持 `type` 前对应 `~/.config/zimx/mcp.json`） |
-| `library.mcpFormat` | 当前未声明（恢复时为 `claude`，即 `{"mcpServers": {…}}`） |
+| `library.mcp` | `~/.config/zimx/mcp.json` |
+| `library.mcpFormat` | `claude`（`{"mcpServers": {…}}`） |
 | `agent.ua` | `["zig/"]` |
 | `agent.dir` | `~/.config/zimx` |
 | `agent.notice` | 重启 zimx |
